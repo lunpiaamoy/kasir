@@ -22,5 +22,6 @@ select file, case when ada then 'sudah' else 'BELUM' end as status from (values
   ('020', to_regprocedure('public.contact_summary()') is not null),
   ('021', strpos(pg_get_functiondef('public.update_order(bigint, jsonb)'::regprocedure), 'new_price') > 0),
   ('022', to_regprocedure('public.delete_product(bigint)') is not null),
-  ('023', to_regprocedure('public.contact_orders(text)') is not null)
+  ('023', to_regprocedure('public.contact_orders(text)') is not null),
+  ('024', exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'orders' and column_name = 'request_key'))
 ) as t(file, ada) order by file;

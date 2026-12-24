@@ -1091,3 +1091,9 @@ body:not(.can-laci) .need-laci { display: none !important; }
   #contactTable .history-table td { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 2px 0; border: 0; text-align: right; }
   #contactTable .history-table td::before { content: attr(data-label); flex: none; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; text-align: left; }
 }
+
+/* Cara bayar belum dipilih saat menekan Simpan */
+.pay-seg.need-pick { border-color: var(--bad); box-shadow: 0 0 0 3px var(--bad-tint); }
+/* Konfirmasi batal di daftar transaksi: kolom alasan selebar kotak */
+.table .confirm { text-align: left; }
+.table .confirm [data-reason] { display: block; width: 100%; min-width: 180px; }

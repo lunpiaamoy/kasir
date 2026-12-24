@@ -17,6 +17,7 @@
     print: svg('<path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7" rx="2"/><path d="M7 14h10v6H7z"/>'),
     up:    svg('<path d="M6 15l6-6 6 6"/>'),
     down:  svg('<path d="M6 9l6 6 6-6"/>'),
+    cancel: svg('<circle cx="12" cy="12" r="8.5"/><path d="M9 9l6 6M15 9l-6 6"/>'),
     trash: svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>'),
     order: svg('<path d="M5 8h14l-1.2 11.2a1 1 0 0 1-1 .8H7.2a1 1 0 0 1-1-.8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2M12 11.5v5M9.5 14h5"/>'),
   };
@@ -46,7 +47,7 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 3200);
   }
 
-  function segValue(seg) { return seg.querySelector('[aria-checked="true"]').dataset.val; }
+  function segValue(seg) { return seg.querySelector('[aria-checked="true"]')?.dataset.val ?? ''; }   // '' = belum dipilih
   function setSeg(seg, val) {
     seg.querySelectorAll('button').forEach(b => b.setAttribute('aria-checked', String((b.dataset.val ?? b.dataset.range ?? b.dataset.cv ?? b.dataset.days) === String(val))));
   }
@@ -274,7 +275,9 @@
     products = all.filter(p => !p.deleted_at); goneProducts = all.filter(p => p.deleted_at);
     const low = products.filter(p => p.active && p.stock <= p.min_stock).length;
     $('lowCount').hidden = !low; $('lowCount').textContent = low;
+    const msg = $('cartError').textContent;   // sinkron otomatis tidak boleh menghapus pesan yang sedang dibaca kasir
     renderCatalog(); renderCart(); renderStock();
+    $('cartError').textContent = msg;
   }
 
   // Stok di dua tempat (013): stock = total, stock_home = di rumah, toko = sisanya. Penjualan dari toko.
@@ -448,12 +451,14 @@
   // Daftar pembayaran dari isian: [{method, amount}] + bagian tunai
   function payPlan() {
     const pay = segValue($('paySeg')), now = payNowVal();
+    if (!pay) return { pays: [], cash: 0, unset: now > 0 };   // cara bayar belum dipilih
     if (pay !== 'campuran') return { pays: now ? [{ method: pay, amount: now }] : [], cash: pay === 'tunai' ? now : 0 };
     const q = toInt($('mixQris').value), t = toInt($('mixTransfer').value), c = now - q - t;
     return { pays: [{ method: 'qris', amount: q }, { method: 'transfer', amount: t }, { method: 'tunai', amount: c }].filter(x => x.amount > 0), cash: c, over: c < 0 };
   }
   function renderPayment() {
     const ful = segValue($('fulfillSeg')), pay = segValue($('paySeg'));
+    if (pay) $('paySeg').classList.remove('need-pick');
     $('dpToggle').hidden = ful === 'langsung';
     $('dpFields').hidden = !dpMode();
     $('mixFields').hidden = pay !== 'campuran';
@@ -527,13 +532,19 @@
     $('ongkirField').hidden = v !== 'kirim';
     renderPayment();
   }
-  function setPay(v) { setSeg($('paySeg'), PAY_LABEL[v] && v !== 'belum' ? v : 'tunai'); renderPayment(); }
+  // '' = belum dipilih. Nota baru selalu mulai tanpa pilihan supaya uang tunai tidak tercatat sebagai QRIS.
+  function setPay(v) { setSeg($('paySeg'), PAY_LABEL[v] && v !== 'belum' ? v : ''); renderPayment(); }
+
+  // Kunci sekali pakai untuk nota yang sedang disimpan (024). Kalau jawaban server hilang karena internet
+  // putus lalu Simpan ditekan lagi, database mengenali kuncinya dan tidak membuat nota kedua.
+  let saveTry = null;   // { key, sig: isi nota saat kunci dibuat }
+  const newKey = () => window.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
 
   function resetCart() {
-    cart.clear(); editing = null;
+    cart.clear(); editing = null; saveTry = null; $('paySeg').classList.remove('need-pick');
     ['custName', 'custWa', 'custAddress', 'orderNote', 'fDate', 'fTime', 'ongkir', 'paid', 'payNow', 'mixQris', 'mixTransfer'].forEach(id => ($(id).value = ''));
     $('dpCheck').checked = false; PACK_SIZES.forEach(z => pack.set(z, 0)); $('packBox').open = false; $('noteBox').open = false; syncNoteBox();
-    setFulfill('langsung'); setPay('qris');
+    setFulfill('langsung'); setPay('');
     $('custBox').open = false; syncCustBox(); warnedStock.clear();
     $('cartError').textContent = '';
     $('cartTitle').textContent = 'Pesanan baru'; $('cartTitle').hidden = true; $('editBanner').hidden = true;
@@ -560,7 +571,7 @@
     editing.later = later.reduce((s, p) => s + p.amount, 0);
     const methods = [...new Set(first.map(p => p.method))], firstSum = first.reduce((s, p) => s + p.amount, 0);
     const sumOf = m => first.filter(p => p.method === m).reduce((s, p) => s + p.amount, 0);
-    setPay(methods.length > 1 ? 'campuran' : methods[0] || 'tunai');
+    setPay(methods.length > 1 ? 'campuran' : methods[0] || '');
     if (methods.length > 1) { $('mixQris').value = sumOf('qris') ? rp(sumOf('qris')) : ''; $('mixTransfer').value = sumOf('transfer') ? rp(sumOf('transfer')) : ''; }
     // pembayaran awal dipertahankan apa adanya (tambahan barang tidak otomatis dianggap sudah dibayar)
     $('dpCheck').checked = o.fulfillment !== 'langsung' && firstSum < o.total;
@@ -603,6 +614,10 @@
       if (!timeValid()) return err('Pukul belum lengkap atau tidak valid. Ketik 4 angka, mis. 1030 untuk 10:30.');
     }
     const plan = payPlan();
+    if (plan.unset) {
+      $('paySeg').classList.add('need-pick'); $('paySeg').scrollIntoView({ block: 'center' });
+      return err('Pilih cara bayar dulu: QRIS, Tunai, Transfer, atau Campuran.');
+    }
     if (plan.over) return err('Jumlah QRIS + transfer melebihi yang dibayar sekarang.');
     if (dpMode() && toInt($('payNow').value) > dueNow()) return err('Yang dibayar sekarang melebihi total.');
     if (plan.cash > 0 && toInt($('paid').value) < plan.cash) return err(`Uang tunai diterima kurang dari Rp ${rp(plan.cash)}.`);
@@ -618,7 +633,7 @@
       fulfill_time: ful === 'langsung' ? '' : timeValue(),
       ongkir: ful === 'kirim' ? toInt($('ongkir').value) : 0,
       address: ful === 'kirim' ? $('custAddress').value.trim() : '',
-      pay_method: pay === 'campuran' ? (plan.pays[0]?.method || 'tunai') : pay,
+      pay_method: pay === 'campuran' ? (plan.pays[0]?.method || 'tunai') : pay || 'tunai',
       paid: plan.cash > 0 ? toInt($('paid').value) : total,
       payments: plan.pays,
       tendered: plan.cash > 0 ? toInt($('paid').value) : 0,
@@ -627,16 +642,23 @@
       ...(editing ? { seq } : {}),
     };
     $('saveBtn').disabled = true;
+    const wasEdit = !!editing, sig = JSON.stringify(payload);
+    if (!wasEdit) { saveTry ||= { key: newKey(), sig }; payload.request_key = saveTry.key; }
     try {
-      const wasEdit = !!editing;
       const order = wasEdit ? await DB.updateOrder(editing.order.id, payload) : await DB.createOrder(payload);
+      // Percobaan sebelumnya ternyata sudah tersimpan, tapi isi keranjang sudah diubah sesudahnya
+      if (order.sudah_ada && sig !== saveTry.sig) {
+        saveTry = null; await loadProducts(); refreshPendingCount();
+        return err(`Percobaan sebelumnya sudah tersimpan sebagai nota ${notaNo(order)} dengan isi lama. Kalau keranjang ini penggantinya, batalkan nota itu di tab Pesanan, lalu tekan Simpan lagi.`);
+      }
       resetCart();
       await loadProducts();
       refreshPendingCount();
       showReceipt(order, !wasEdit);
-      toast(`${wasEdit ? 'Perubahan disimpan' : 'Tersimpan'} · Nota ${notaNo(order)}`);
+      toast(`${wasEdit ? 'Perubahan disimpan' : order.sudah_ada ? 'Sudah tersimpan tadi, tidak dicatat dua kali' : 'Tersimpan'} · Nota ${notaNo(order)}`);
     } catch (e) {
-      err(e.message);
+      err(/Tidak tersambung/.test(e.message) && !wasEdit
+        ? 'Sambungan terputus. Jangan muat ulang halaman; tekan Simpan lagi setelah internet kembali. Nota tidak akan tercatat dua kali.' : e.message);
     } finally {
       $('saveBtn').disabled = false;
     }
@@ -898,6 +920,11 @@
     } catch {}
   }
 
+  // Nota yang sudah selesai: kasir hanya bisa membatalkan nota hari ini, pemilik kapan saja (dijaga database, 024)
+  const canCancel = o => o.status !== 'batal' && (o.status === 'menunggu' || isOwner() || ymdLocal(new Date(o.created_at)) === ymdLocal(new Date()));
+  // Uang tunai yang diterima di hari lain tidak ada di hitungan kas hari ini
+  const cashBefore = o => paymentsOf(o).some(p => p.method === 'tunai' && ymdLocal(new Date(p.at)) !== ymdLocal(new Date()));
+
   async function renderOrders() {
     let pending, recent;
     try { [pending, recent] = await Promise.all([DB.listPending(), DB.recentOrders(30)]); }
@@ -965,6 +992,7 @@
           <td><div class="add-stock" data-actions>
             ${iconBtn('print', 'plain', `data-reprint="${o.id}"`, 'Cetak ulang')}
             ${o.status === 'batal' ? '' : iconBtn('edit', 'plain need-ubah_nota', `data-editorder="${o.id}"`, 'Ubah')}
+            ${canCancel(o) ? iconBtn('cancel', 'danger need-batal', `data-cancel="${o.id}"`, 'Batalkan') : ''}
             ${iconBtn('trash', 'danger need-hapus_nota', `data-del="${o.id}"`, 'Hapus')}
           </div></td>
         </tr>`;
@@ -1008,8 +1036,9 @@
         renderOrders(); showReceipt(o, true);
       }
       else if (d.cancel) {
-        const box = t.closest('[data-actions]');
-        box.innerHTML = `<div class="confirm">Batalkan pesanan ini? Stok akan dikembalikan.
+        const box = t.closest('[data-actions]'), o = orderCache.get(Number(d.cancel));
+        box.innerHTML = `<div class="confirm">Batalkan nota ${notaNo(o)}? Stok dikembalikan dan nota tidak dihitung di laporan.
+          ${cashBefore(o) ? 'Kalau uang tunainya dikembalikan hari ini, catat juga di <b>Kas keluar</b>.' : ''}
           <input data-reason placeholder="Alasan pembatalan${opts.cancel_reason_required ? ' (wajib)' : ''}" aria-label="Alasan pembatalan" autocomplete="off">
           <div class="actions"><button class="primary small" data-cancelyes="${d.cancel}">Ya, batalkan</button>
           <button class="ghost small" data-refresh-orders>Tidak</button></div></div>`;
@@ -1017,7 +1046,7 @@
       else if (d.cancelyes) {
         const reason = t.closest('.confirm').querySelector('[data-reason]').value.trim();
         if (!reason && opts.cancel_reason_required) return toast('Isi alasan pembatalan', true);
-        await DB.cancelOrder(Number(d.cancelyes), reason); toast('Pesanan dibatalkan, stok dikembalikan'); renderOrders(); loadProducts();
+        await DB.cancelOrder(Number(d.cancelyes), reason); toast('Nota dibatalkan, stok dikembalikan'); renderOrders(); loadProducts();
       }
       else if (d.del) {
         const o = orderCache.get(Number(d.del));
