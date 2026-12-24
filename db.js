@@ -580,6 +580,8 @@
       },
       async createOrder(p) {
         const db = load();
+        const same = p.request_key && db.orders.find(o => o.request_key === p.request_key);   // sama dengan 024
+        if (same) return { ...clone(same), sudah_ada: true };
         if (!p.items.length) throw new Error('Keranjang masih kosong');
         const items = p.items.map(it => {
           const prod = db.products.find(x => x.id === it.product_id);
@@ -600,6 +602,7 @@
           ongkir: ful === 'kirim' ? Number(p.ongkir) || 0 : 0,
           total, pay_method: pp.method, paid: pp.paid, change: pp.change, packing: cleanPacking(p.packing),
           status: ful === 'langsung' ? 'selesai' : 'menunggu',
+          request_key: p.request_key || null,
           note: p.note || '', cancelled_at: null, cashier: 'contoh@lunpia.local',
           address: ful === 'kirim' ? p.address || '' : '',
           order_items: items,
@@ -672,6 +675,8 @@
       async cancelOrder(id, reason = '') {
         const db = load(); const o = db.orders.find(x => x.id === id);
         if (!reason.trim() && (await this.myOptions()).cancel_reason_required) throw new Error('Isi alasan pembatalan');
+        if (o?.status === 'selesai' && (await this.myRole()) !== 'pemilik' && new Date(o.created_at).toDateString() !== new Date().toDateString())
+          throw new Error('Nota hari sebelumnya yang sudah selesai hanya bisa dibatalkan pemilik');
         if (o && o.status !== 'batal') {
           o.order_items.forEach(i => { const pr = db.products.find(x => x.id === i.product_id); if (pr) pr.stock += i.qty; });
           o.status = 'batal'; o.cancelled_at = new Date().toISOString(); o.cancel_reason = reason.trim();
