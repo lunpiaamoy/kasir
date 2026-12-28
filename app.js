@@ -984,7 +984,7 @@
           <td class="num">${notaNo(o)}</td>
           <td data-sort="${esc(o.created_at)}">${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}</td>
           <td data-sort="${pad(d.getHours())}${pad(d.getMinutes())}">${pad(d.getHours())}.${pad(d.getMinutes())}</td>
-          <td>${esc(o.customer_name || '-')}</td>
+          <td${o.customer_name ? '' : ' class="none"'}>${esc(o.customer_name || '-')}</td>
           <td>${FUL_LABEL[o.fulfillment]}</td>
           <td>${PAY_LABEL[o.pay_method] || esc(o.pay_method)}${dueOf(o) ? ` <span class="chip warn" title="Belum lunas">sisa ${rp(dueOf(o))}</span>` : ''}</td>
           <td class="num">${rp(o.total)}</td>
@@ -1201,7 +1201,7 @@
     const low = products.filter(p => p.active && p.stock <= p.min_stock);
     const tokoEmpty = products.filter(p => p.active && tokoOf(p) <= 0 && homeOf(p) > 0);
     $('stockSummary').innerHTML = (low.length
-      ? `<b>${low.length} produk stok menipis:</b> ${low.map(p => esc(p.category + ' ' + p.name)).join(', ')}.`
+      ? `<details><summary><b>${low.length} produk stok menipis</b> · lihat daftar</summary><ul>${[...groupBy(low, 'category')].map(([c, l]) => `<li>${esc(c)}: ${l.map(p => esc(p.name)).join(', ')}</li>`).join('')}</ul></details>`
       : 'Semua stok aman.') + (tokoEmpty.length
       ? `<br><b class="warn-text">Toko kosong, ada di rumah:</b> ${tokoEmpty.map(p => esc(`${p.category} ${p.name} (${homeOf(p)})`)).join(', ')}.` : '');
     $('categoryList').innerHTML = [...new Set(products.map(p => p.category))].map(c => `<option value="${esc(c)}">`).join('');

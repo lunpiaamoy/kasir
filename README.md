@@ -75,6 +75,9 @@ Lalu buat akun loginnya di **Authentication → Users** seperti langkah 5. Untuk
 update public.staff set role = 'pemilik' where email = 'email-pegawai@gmail.com';
 ```
 
+## Menjalankan di Synology (tanpa Supabase online)
+Kasir bisa berjalan seluruhnya di NAS Synology (mis. DS920+ dengan Container Manager): aplikasi, database, login, dan sinkron antar perangkat, lewat satu alamat HTTPS. Semua berkasnya ada di folder [`synology/`](synology/), dengan panduan langkah demi langkah di [`synology/PANDUAN.md`](synology/PANDUAN.md): persiapan, pindah data dari Supabase (akun login ikut), cadangan harian, pembaruan otomatis dari GitHub, dan pemulihan.
+
 ## Printer struk langsung & laci uang
 
 Tombol **🖨** di bilah atas menyambungkan aplikasi langsung ke printer thermal 58 mm (ESC/POS, mis. iWare C-58BT), tanpa jendela Print:
