@@ -1,7 +1,7 @@
 // Service worker supaya kasir bisa dipasang di layar utama HP/tablet.
 // Selalu ambil versi terbaru dari internet dulu; salinan tersimpan hanya dipakai saat
 // offline, supaya tampilan tetap terbuka. Data (Supabase) dan CDN tidak disentuh.
-const CACHE = 'lunpia-kasir-v93';
+const CACHE = 'lunpia-kasir-v94';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => {
@@ -11,8 +11,11 @@ self.addEventListener('activate', e => {
 });
 
 self.addEventListener('fetch', e => {
-  const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Database di alamat yang sama (Synology): jangan disentuh, supaya tanda login ikut terkirim
+  // dan data tidak tersimpan di cache perangkat
+  if (/^\/(auth|rest|realtime|storage|functions)\/v1\//.test(url.pathname)) return;
   // cache: 'no-cache' = selalu tanya server apakah ada versi baru (cache browser GitHub Pages 10 menit)
   e.respondWith(
     fetch(req.url, { cache: 'no-cache' })   // lewat URL: permintaan halaman (navigate) tidak boleh diberi opsi
