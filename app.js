@@ -2034,7 +2034,7 @@
           <td data-label="Dihitung" class="num"><input inputmode="numeric" data-f="counted" value="${num(c.counted)}" placeholder="—" aria-label="Dihitung"></td>
           <td data-label="Selisih"><input inputmode="text" data-f="diff" value="${c.counted != null && c.expected != null ? (c.counted - c.expected < 0 ? '-' : '') + rp(Math.abs(c.counted - c.expected)) : ''}" placeholder="—" aria-label="Selisih (minus = kurang)"></td>
           <td data-label="Ditutup oleh"><input data-f="closed_by" list="cashStaffList" value="${esc(DB.userName(c.closed_by))}" placeholder="username staf" autocomplete="off" aria-label="Ditutup oleh">
-            <datalist id="cashStaffList">${staff.map(x => `<option value="${esc(DB.userName(x.email))}">${esc(x.name || '')}</option>`).join('')}</datalist></td>
+            <datalist id="cashStaffList">${staff.map(x => `<option value="${esc(DB.userName(x.email))}"></option>`).join('')}</datalist></td>
           <td data-label="Catatan"><input data-f="note" value="${esc(c.note || '')}" autocomplete="off" aria-label="Catatan"></td>
           <td data-label=""><div class="add-stock">
             <button class="primary small" data-cashsave="${esc(c.day)}">Simpan</button>
@@ -2447,10 +2447,9 @@
     try { list = staffList = await DB.listStaff(); } catch (e) { $('staffTable').innerHTML = `<tbody><tr><td class="error">${esc(e.message)}</td></tr></tbody>`; return; }
     const logins = await DB.staffLogins().catch(() => null);   // null = belum bisa dicek
     const hasLogin = st => !logins || logins.has(st.email.toLowerCase());
-    $('staffTable').innerHTML = `<thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th></th></tr></thead><tbody>
+    $('staffTable').innerHTML = `<thead><tr><th>Username</th><th>Peran</th><th></th></tr></thead><tbody>
       ${list.map(st => `<tr data-email="${esc(st.email)}">
         <td>${esc(DB.userName(st.email))}${logins ? `<div class="perm-sum ${hasLogin(st) ? 'muted' : 'warn-text'}">${hasLogin(st) ? 'Akun login aktif' : 'Belum punya akun login'}</div>` : ''}</td>
-        <td><input data-f="name" value="${esc(st.name || '')}" aria-label="Nama"></td>
         <td>${roleSelect(st.role)}
           <div class="muted perm-sum">${st.role === 'pemilik' ? 'Semua wewenang'
             : `${Object.keys(DB.permDefaults).filter(k => permOf(st, k)).length} dari ${Object.keys(DB.permDefaults).length} wewenang${st.cash_out_max ? ` · kas keluar maks ${rp(st.cash_out_max)}` : ''}`}</div></td>
@@ -2461,7 +2460,6 @@
       </tr>`).join('')}
       <tr class="new-row">
         <td><input data-f="user" placeholder="Username, misalnya rina" aria-label="Username staf baru" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></td>
-        <td><input data-f="name" placeholder="Nama" aria-label="Nama staf baru"></td>
         <td>${roleSelect('kasir')}</td>
         <td><div class="add-stock"><input data-f="newpw" type="password" autocomplete="new-password" placeholder="Password login (min. 10)" aria-label="Password login staf baru" class="pw-new">
           <button class="primary small" data-staffadd>Tambah staf</button></div></td>
@@ -2487,7 +2485,7 @@
     try {
       if ('staffpw' in b.dataset) {
         $('staffTable').querySelector('.pw-row')?.remove();
-        row.insertAdjacentHTML('afterend', `<tr class="pw-row" data-email="${esc(row.dataset.email)}"><td colspan="4">
+        row.insertAdjacentHTML('afterend', `<tr class="pw-row" data-email="${esc(row.dataset.email)}"><td colspan="3">
           <div class="pw-form"><b>Password baru untuk ${esc(DB.userName(row.dataset.email))}</b>
             <input type="password" data-f="pw1" autocomplete="new-password" placeholder="Password baru (min. 10 karakter)" aria-label="Password baru">
             <input type="password" data-f="pw2" autocomplete="new-password" placeholder="Ulangi password baru" aria-label="Ulangi password baru">
@@ -2500,8 +2498,8 @@
       if ('staffperm' in b.dataset) {
         $('staffTable').querySelector('.perm-row')?.remove();
         const st = staffList.find(x => x.email === row.dataset.email);
-        row.insertAdjacentHTML('afterend', `<tr class="perm-row" data-email="${esc(st.email)}"><td colspan="4">
-          <div class="perm-edit"><b>Wewenang ${esc(st.name || DB.userName(st.email))}</b>
+        row.insertAdjacentHTML('afterend', `<tr class="perm-row" data-email="${esc(st.email)}"><td colspan="3">
+          <div class="perm-edit"><b>Wewenang ${esc(DB.userName(st.email))}</b>
             <p class="muted hint">Centang tab yang boleh dibuka, lalu pilih apa saja yang boleh dilakukan di tab itu. Yang tidak dicentang disembunyikan dari akun ini.</p>
             <div class="perm-presets"><span class="muted">Contoh pengaturan:</span>
               ${Object.entries(PERM_PRESETS).map(([k, pr]) => `<button class="ghost small" data-preset="${k}" title="${esc(pr.desc)}">${pr.label}</button>`).join('')}</div>
@@ -2556,14 +2554,14 @@
         if (staffList.some(x => DB.userName(x.email).toLowerCase() === user)) return toast(`Username ${user} sudah dipakai`, true);
         const pw = row.querySelector('[data-f="newpw"]').value;
         if (pw && pw.length < 10) return toast('Password minimal 10 karakter', true);
-        await DB.saveStaff(email, f('name'), f('role'));
+        await DB.saveStaff(email, user, f('role'));
         if (pw) {
           try { await DB.setStaffPassword(email, pw); }
           catch (err) { toast(`Staf ditambahkan, tapi akun login gagal dibuat: ${err.message}`, true); return renderStaff(); }
           toast(`Staf ${user} ditambahkan, akun login dibuat. Beri tahu username dan password-nya ke pegawai.`);
         } else toast(`Staf ${user} ditambahkan. Buat akun login-nya dengan tombol "Buat akun login".`);
       } else if ('staffsave' in b.dataset) {
-        await DB.saveStaff(row.dataset.email, f('name'), f('role')); toast('Staf disimpan');
+        await DB.saveStaff(row.dataset.email, DB.userName(row.dataset.email), f('role')); toast('Staf disimpan');
       } else if ('staffdel' in b.dataset) {
         if (!confirm(`Hapus ${DB.userName(row.dataset.email)} dari daftar staf? Akun ini tidak bisa memakai kasir lagi.`)) return;
         await DB.deleteStaff(row.dataset.email); toast('Staf dihapus');
