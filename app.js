@@ -2442,6 +2442,8 @@
   const permRaw = (st, k) => typeof st.perms?.[k] === 'boolean' ? st.perms[k] : DB.permDefaults[k];
   const permOf = (st, k) => permRaw(st, k) && permRaw(st, DB.permParent[k] || k);
   let staffList = [];
+  const minPw = r => r === 'pemilik' ? 10 : 6;   // sama dengan 025_batas_password.sql
+  const roleOf = email => staffList.find(x => x.email === email)?.role;
   async function renderStaff() {
     let list;
     try { list = staffList = await DB.listStaff(); } catch (e) { $('staffTable').innerHTML = `<tbody><tr><td class="error">${esc(e.message)}</td></tr></tbody>`; return; }
@@ -2461,7 +2463,7 @@
       <tr class="new-row">
         <td><input data-f="user" placeholder="Username, misalnya rina" aria-label="Username staf baru" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></td>
         <td>${roleSelect('kasir')}</td>
-        <td><div class="add-stock"><input data-f="newpw" type="password" autocomplete="new-password" placeholder="Password login (min. 10)" aria-label="Password login staf baru" class="pw-new">
+        <td><div class="add-stock"><input data-f="newpw" type="password" autocomplete="new-password" placeholder="Password login (min. 6)" aria-label="Password login staf baru" class="pw-new">
           <button class="primary small" data-staffadd>Tambah staf</button></div></td>
       </tr></tbody>`;
   }
@@ -2470,6 +2472,8 @@
     if (e.target.dataset.opt === 'cashmax') { const v = toInt(e.target.value); e.target.value = v ? rp(v) : ''; }
   });
   $('staffTable').addEventListener('change', e => {
+    const baru = e.target.dataset.f === 'role' && e.target.closest('.new-row');
+    if (baru) baru.querySelector('[data-f="newpw"]').placeholder = `Password login (min. ${minPw(e.target.value)})`;
     const fs = e.target.closest('[data-tabperm]');
     if (!fs || e.target.dataset.perm !== fs.dataset.tabperm) return;
     setTabPerm(fs, e.target.checked, true);
@@ -2487,7 +2491,7 @@
         $('staffTable').querySelector('.pw-row')?.remove();
         row.insertAdjacentHTML('afterend', `<tr class="pw-row" data-email="${esc(row.dataset.email)}"><td colspan="3">
           <div class="pw-form"><b>Password baru untuk ${esc(DB.userName(row.dataset.email))}</b>
-            <input type="password" data-f="pw1" autocomplete="new-password" placeholder="Password baru (min. 10 karakter)" aria-label="Password baru">
+            <input type="password" data-f="pw1" autocomplete="new-password" placeholder="Password baru (min. ${minPw(roleOf(row.dataset.email))} karakter)" aria-label="Password baru">
             <input type="password" data-f="pw2" autocomplete="new-password" placeholder="Ulangi password baru" aria-label="Ulangi password baru">
             <div class="actions"><button class="primary small" data-pwsave>Simpan password</button><button class="ghost small" data-pwcancel>Batal</button></div>
           </div></td></tr>`);
@@ -2539,7 +2543,8 @@
       }
       if ('pwsave' in b.dataset) {
         const pw = row.querySelector('[data-f="pw1"]').value;
-        if (pw.length < 10) return toast('Password minimal 10 karakter', true);
+        const min = minPw(roleOf(row.dataset.email));
+        if (pw.length < min) return toast(`Password minimal ${min} karakter`, true);
         if (pw !== row.querySelector('[data-f="pw2"]').value) return toast('Kedua password tidak sama', true);
         b.disabled = true;
         try { await DB.setStaffPassword(row.dataset.email, pw); }
@@ -2553,7 +2558,8 @@
         const email = DB.newUser(f('user')), user = DB.userName(email);
         if (staffList.some(x => DB.userName(x.email).toLowerCase() === user)) return toast(`Username ${user} sudah dipakai`, true);
         const pw = row.querySelector('[data-f="newpw"]').value;
-        if (pw && pw.length < 10) return toast('Password minimal 10 karakter', true);
+        const min = minPw(f('role'));
+        if (pw && pw.length < min) return toast(`Password ${f('role') === 'pemilik' ? 'pemilik ' : ''}minimal ${min} karakter`, true);
         await DB.saveStaff(email, user, f('role'));
         if (pw) {
           try { await DB.setStaffPassword(email, pw); }

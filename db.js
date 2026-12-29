@@ -783,8 +783,9 @@
         db.productions = db.productions.filter(p => p.id !== id); save();
       },
       async setStaffPassword(email, password) {
-        if (password.length < 10) throw new Error('Password minimal 10 karakter');
-        const db = load(); (db.logins ||= ['contoh@lunpia.local']); if (!db.logins.includes(email)) db.logins.push(email); save();
+        const db = load(), min = (db.staff || []).find(x => x.email === email)?.role === 'pemilik' ? 10 : 6;
+        if (password.length < min) throw new Error(`Password minimal ${min} karakter`);
+        (db.logins ||= ['contoh@lunpia.local']); if (!db.logins.includes(email)) db.logins.push(email); save();
       },
       async staffLogins() { return new Set(load().logins || ['contoh@lunpia.local']); },
       // Mode contoh: cadangan dari mode contoh menggantikan data contoh
