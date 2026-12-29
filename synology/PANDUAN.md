@@ -63,6 +63,7 @@ Pertama kali perlu beberapa menit untuk mengunduh.
    ```
 4. Buka hasilnya. Setiap tabel harus tertulis **cocok**, dan di akhir harus ada tulisan **Semua data cocok**.
    Data di Supabase tidak diubah.
+5. **Wajib:** jalankan `sh /volume1/docker/kasir/synology/perbarui.sh`. Ini menutup akses data tanpa login.
 
 Kalau sebelumnya sudah mencoba Synology dari nol, data ujinya harus dihapus dulu: pakai `pindah-data.sh --kosongkan`.
 

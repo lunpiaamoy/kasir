@@ -11,8 +11,8 @@ cd "$(dirname "$0")"
 EMAIL=$(printf '%s' "${1:-}" | tr 'A-Z' 'a-z')
 case "$EMAIL" in *@*.*) ;; *) echo "Pakai: sh buat-pemilik.sh email@contoh.com"; exit 1 ;; esac
 
-printf 'Password baru untuk %s (min. 8 karakter): ' "$EMAIL"; stty -echo 2>/dev/null || true; read -r PASS; stty echo 2>/dev/null || true; echo
-[ "${#PASS}" -ge 8 ] || { echo "Password terlalu pendek."; exit 1; }
+printf 'Password baru untuk %s (min. 10 karakter): ' "$EMAIL"; stty -echo 2>/dev/null || true; read -r PASS; stty echo 2>/dev/null || true; echo
+[ "${#PASS}" -ge 10 ] || { echo "Password terlalu pendek."; exit 1; }
 
 dc exec -T db psql -U supabase_admin -d postgres -v ON_ERROR_STOP=1 -q \
   -v email="$EMAIL" -v pass="$PASS" <<'SQL'

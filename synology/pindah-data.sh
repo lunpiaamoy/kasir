@@ -63,6 +63,10 @@ src -c "select tablename from pg_publication_tables where pubname = 'supabase_re
 echo "3/5 Memasang tabel & data di Synology..."
 # Skema public sudah ada di Synology; komentar & pembuatan skemanya dilewati
 pg_restore -l public.dump | grep -v -E ' SCHEMA - public | COMMENT - SCHEMA public ' > daftar.txt
+# Tanpa ini, tabel & fungsi yang dipasang otomatis terbuka untuk orang yang belum login
+dst -c "alter default privileges in schema public revoke all on tables from anon, authenticated;
+        alter default privileges in schema public revoke all on sequences from anon, authenticated;
+        alter default privileges in schema public revoke all on functions from anon, authenticated;"
 PGSSLMODE=disable pg_restore -d "$TUJUAN" -L daftar.txt --disable-triggers --exit-on-error public.dump
 
 echo "4/5 Memindah akun login staf..."
@@ -101,4 +105,4 @@ printf '   %-20s %8s → %s\n' "akun login" "$a" "$b"
 [ "$beda" = 0 ] && [ "$a" = "$b" ] || { echo "Ada jumlah yang tidak cocok. Jangan pakai Synology dulu; kirim hasil ini."; exit 1; }
 echo "Semua data cocok."
 SKRIP
-echo "Selesai. Lanjut: sh perbarui.sh, lalu buka kasir di alamat Synology dan login seperti biasa."
+echo "Selesai. Lanjut (WAJIB, menutup akses tanpa login): sh perbarui.sh, lalu buka kasir di alamat Synology dan login seperti biasa."

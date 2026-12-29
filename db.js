@@ -97,6 +97,7 @@
         const { error } = await sb.auth.signInWithPassword({ email, password });
         if (!error) return;
         if (error.message === 'Invalid login credentials') throw new Error('Email atau password salah.');
+        if (error.status === 429) throw new Error('Terlalu banyak percobaan masuk. Tunggu 1 menit, lalu coba lagi.');
         if (error.message === 'Email not confirmed') throw new Error('Email belum dikonfirmasi. Centang "Auto Confirm User" atau konfirmasi user di Supabase.');
         throw new Error('Gagal masuk: ' + error.message);
       },
@@ -760,7 +761,7 @@
         db.productions = db.productions.filter(p => p.id !== id); save();
       },
       async setStaffPassword(email, password) {
-        if (password.length < 6) throw new Error('Password minimal 6 karakter');
+        if (password.length < 10) throw new Error('Password minimal 10 karakter');
         const db = load(); (db.logins ||= ['contoh@lunpia.local']); if (!db.logins.includes(email)) db.logins.push(email); save();
       },
       async staffLogins() { return new Set(load().logins || ['contoh@lunpia.local']); },

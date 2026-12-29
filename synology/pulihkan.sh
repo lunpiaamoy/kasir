@@ -17,7 +17,7 @@ if [ "${YAKIN:-}" != "ya" ]; then
 fi
 
 DIR=$(cd "$(dirname "$F")" && pwd)
-HASIL=$(docker run --rm -i --network "${PROJ}_default" -v "$DIR":/c:ro -e F="/c/$(basename "$F")" \
+HASIL=$(docker run --rm -i --network "${PROJ}_default" -v "$DIR":/c:ro -v "$(cd .. && pwd)/supabase":/sql:ro -e F="/c/$(basename "$F")" \
   -e TUJUAN="postgres://supabase_admin:$PW@db:5432/postgres" -e PGSSLMODE=disable \
   --entrypoint bash "$DB_IMAGE" -s <<'SKRIP'
 set -euo pipefail
@@ -30,6 +30,9 @@ dst -c "drop schema if exists public cascade; create schema public authorization
 echo "2/3 Memasang tabel & data kasir..."
 pg_restore -l "$F" | grep -E '^[0-9]+; [0-9]+ [0-9]+ ' | grep ' public ' \
   | grep -v -E ' SCHEMA - public | COMMENT - SCHEMA public ' > /tmp/daftar.txt
+dst -c "alter default privileges in schema public revoke all on tables from anon, authenticated;
+        alter default privileges in schema public revoke all on sequences from anon, authenticated;
+        alter default privileges in schema public revoke all on functions from anon, authenticated;"
 pg_restore -d "$TUJUAN" -L /tmp/daftar.txt --disable-triggers --exit-on-error "$F"
 echo "3/3 Memasang akun login..."
 pg_restore -d "$TUJUAN" --data-only --disable-triggers -n auth -t users -t identities "$F"
@@ -41,6 +44,8 @@ dst -c "do \$\$ declare t text; begin
             end if;
           end loop; end \$\$;
         notify pgrst, 'reload schema';"
+# Cadangan lama bisa membawa hak akses yang terlalu longgar
+dst -f /sql/024_tutup_akses_tanpa_login.sql
 echo "   Nota: $(dst -c 'select count(*) from public.orders') · Produk: $(dst -c 'select count(*) from public.products') · Akun: $(dst -c 'select count(*) from auth.users')"
 echo PULIH-OK
 SKRIP

@@ -2484,7 +2484,7 @@
         $('staffTable').querySelector('.pw-row')?.remove();
         row.insertAdjacentHTML('afterend', `<tr class="pw-row" data-email="${esc(row.dataset.email)}"><td colspan="4">
           <div class="pw-form"><b>Password baru untuk ${esc(row.dataset.email)}</b>
-            <input type="password" data-f="pw1" autocomplete="new-password" placeholder="Password baru (min. 6 karakter)" aria-label="Password baru">
+            <input type="password" data-f="pw1" autocomplete="new-password" placeholder="Password baru (min. 10 karakter)" aria-label="Password baru">
             <input type="password" data-f="pw2" autocomplete="new-password" placeholder="Ulangi password baru" aria-label="Ulangi password baru">
             <div class="actions"><button class="primary small" data-pwsave>Simpan password</button><button class="ghost small" data-pwcancel>Batal</button></div>
           </div></td></tr>`);
@@ -2536,7 +2536,7 @@
       }
       if ('pwsave' in b.dataset) {
         const pw = row.querySelector('[data-f="pw1"]').value;
-        if (pw.length < 6) return toast('Password minimal 6 karakter', true);
+        if (pw.length < 10) return toast('Password minimal 10 karakter', true);
         if (pw !== row.querySelector('[data-f="pw2"]').value) return toast('Kedua password tidak sama', true);
         b.disabled = true;
         try { await DB.setStaffPassword(row.dataset.email, pw); }
@@ -2548,7 +2548,7 @@
       if ('staffadd' in b.dataset) {
         if (!f('email')) return toast('Isi email staf', true);
         const pw = row.querySelector('[data-f="newpw"]').value;
-        if (pw && pw.length < 6) return toast('Password minimal 6 karakter', true);
+        if (pw && pw.length < 10) return toast('Password minimal 10 karakter', true);
         await DB.saveStaff(f('email'), f('name'), f('role'));
         if (pw) {
           try { await DB.setStaffPassword(f('email').toLowerCase(), pw); }
