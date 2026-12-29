@@ -122,7 +122,7 @@
 
   // Sapaan kecil di atas halaman Kasir
   function renderHello(email) {
-    const nm = (email || '').split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    const nm = DB.userName(email).replace(/[._-]+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
     $('helloBar').innerHTML = `<span class="hello-hi">Halo${nm ? `, <b>${esc(nm)}</b>` : ''} 👋</span>
       <span class="hello-date">${esc(longDate(new Date()))}</span>`;
   }
@@ -138,27 +138,28 @@
     e.preventDefault(); if (ev !== 'dragstart') $('loginError').textContent = 'Password harus diketik, tidak bisa disalin atau ditempel.';
   }));
   try { $('loginRemember').checked = localStorage.getItem('lunpiaRemember') !== '0'; } catch {}
-  // Akun yang pernah login di perangkat ini (hanya email, password TIDAK disimpan aplikasi)
+  // Akun yang pernah login di perangkat ini (hanya nama akun, password TIDAK disimpan aplikasi)
   const savedEmails = () => { try { return JSON.parse(localStorage.getItem('lunpiaEmails') || '[]'); } catch { return []; } };
   const setSavedEmails = l => { try { localStorage.setItem('lunpiaEmails', JSON.stringify(l.slice(0, 5))); } catch {} };
   function renderAccounts() {
     const list = savedEmails();
     $('loginAccounts').hidden = list.length < 1;
     $('loginAccounts').innerHTML = list.length ? `<small>Akun di perangkat ini</small><div>${list.map(e =>
-      `<span class="acc${e === $('loginEmail').value ? ' on' : ''}"><button type="button" data-acc="${esc(e)}">${esc(e.split('@')[0])}</button><button type="button" class="x" data-accdel="${esc(e)}" aria-label="Hapus ${esc(e)} dari daftar" title="Hapus dari daftar">×</button></span>`).join('')}</div>` : '';
+      `<span class="acc${DB.userName(e) === $('loginEmail').value.trim().toLowerCase() ? ' on' : ''}"><button type="button" data-acc="${esc(e)}">${esc(DB.userName(e))}</button><button type="button" class="x" data-accdel="${esc(e)}" aria-label="Hapus ${esc(DB.userName(e))} dari daftar" title="Hapus dari daftar">×</button></span>`).join('')}</div>` : '';
   }
   $('loginAccounts').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.acc) { $('loginEmail').value = b.dataset.acc; $('loginPassword').value = ''; renderAccounts(); $('loginPassword').focus(); }
-    if (b.dataset.accdel) { setSavedEmails(savedEmails().filter(x => x !== b.dataset.accdel)); if ($('loginEmail').value === b.dataset.accdel) $('loginEmail').value = ''; renderAccounts(); }
+    if (b.dataset.acc) { $('loginEmail').value = DB.userName(b.dataset.acc); $('loginPassword').value = ''; renderAccounts(); $('loginPassword').focus(); }
+    if (b.dataset.accdel) { setSavedEmails(savedEmails().filter(x => x !== b.dataset.accdel)); if ($('loginEmail').value === DB.userName(b.dataset.accdel)) $('loginEmail').value = ''; renderAccounts(); }
   });
   // Akun pemilik tidak pernah disimpan: tidak masuk daftar akun, tidak ditawarkan ke pengelola password,
   // dan tidak diisi otomatis oleh aplikasi.
   let pendingLogin = null;
   const ownerEmails = () => { try { return JSON.parse(localStorage.getItem('lunpiaNoSave') || '[]'); } catch { return []; } };
-  function rememberLogin(r) {
+  function rememberLogin(r, email) {
     const p = pendingLogin; pendingLogin = null;
-    if (!p) return;
+    if (!p || !email) return;
+    p.email = email.toLowerCase();   // akun yang benar-benar dipakai masuk, bukan username yang diketik
     if (r === 'pemilik') {
       $('loginPassword').value = '';
       setSavedEmails(savedEmails().filter(x => x !== p.email));
@@ -168,19 +169,19 @@
     }
     if (p.remember) setSavedEmails([p.email, ...savedEmails().filter(x => x !== p.email)]);
     // Tawarkan browser menyimpan login staf (Chrome/Edge/Android). Isian dikosongkan sesudahnya, bukan langsung.
-    if (window.PasswordCredential && !DB.demo) navigator.credentials.store(new PasswordCredential({ id: p.email, password: p.pw, name: p.email })).catch(() => {});
+    if (window.PasswordCredential && !DB.demo) navigator.credentials.store(new PasswordCredential({ id: DB.userName(p.email), password: p.pw, name: DB.userName(p.email) })).catch(() => {});
     setTimeout(() => { $('loginPassword').value = ''; }, 3000);
   }
-  // Isi email terakhir, lalu minta browser (Chrome/Edge/Android) memberikan password yang sudah disimpan
+  // Isi username terakhir, lalu minta browser (Chrome/Edge/Android) memberikan password yang sudah disimpan
   async function prefillLogin() {
     setSavedEmails(savedEmails().filter(x => !ownerEmails().includes(x)));
-    if (!$('loginEmail').value) $('loginEmail').value = savedEmails()[0] || '';
+    if (!$('loginEmail').value) $('loginEmail').value = DB.userName(savedEmails()[0]);
     renderAccounts();
     if (window.PasswordCredential && !DB.demo && navigator.credentials?.get) {
       try {
         const c = await navigator.credentials.get({ password: true, mediation: 'optional' });
-        if (c?.password && !$('loginPassword').value && !ownerEmails().includes(String(c.id).toLowerCase())) {
-          $('loginEmail').value = c.id; $('loginPassword').value = c.password; renderAccounts(); }
+        if (c?.password && !$('loginPassword').value && !ownerEmails().some(x => DB.userName(x) === DB.userName(c.id).toLowerCase())) {
+          $('loginEmail').value = DB.userName(c.id); $('loginPassword').value = c.password; renderAccounts(); }
       } catch {}
     }
     ($('loginEmail').value ? $('loginPassword') : $('loginEmail')).focus();
@@ -189,20 +190,20 @@
   let appShown = false;
   async function showApp(session) {
     $('loginView').hidden = true; $('topbar').hidden = false; $('app').hidden = false;
-    $('whoEmail').textContent = session.user?.email || '';
+    $('whoEmail').textContent = DB.userName(session.user?.email);
     renderHello(session.user?.email);
     if (appShown) return;
     appShown = true;
     try {
       role = await DB.myRole();
-      rememberLogin(role);
+      rememberLogin(role, session.user?.email);
       document.body.classList.toggle('is-owner', role === 'pemilik');
       perms = role ? await DB.myPerms(role) : {};
       opts = role ? await DB.myOptions().catch(() => opts) : opts;
       applyPerms();
-      $('whoEmail').textContent = `${session.user?.email || ''}${role ? ' · ' + (role === 'pemilik' ? 'Pemilik' : 'Kasir') : ''}`;
+      $('whoEmail').textContent = `${DB.userName(session.user?.email)}${role ? ' · ' + (role === 'pemilik' ? 'Pemilik' : 'Kasir') : ''}`;
       if (!role) {
-        $('catalog').innerHTML = `<div class="empty-state">Akun <b>${esc(session.user?.email)}</b> belum terdaftar sebagai staf. Minta pemilik toko menambahkan email ini di tabel <b>staff</b> di Supabase.</div>`;
+        $('catalog').innerHTML = `<div class="empty-state">Akun <b>${esc(DB.userName(session.user?.email))}</b> belum terdaftar sebagai staf. Minta pemilik toko menambahkannya di Pengaturan → Staf.</div>`;
         return;
       }
       await loadProducts();
@@ -230,11 +231,11 @@
     e.preventDefault();
     $('loginError').textContent = ''; $('loginBtn').disabled = true;
     try { localStorage.setItem('lunpiaRemember', $('loginRemember').checked ? '1' : '0'); } catch {}
-    const email = $('loginEmail').value.trim(), pw = $('loginPassword').value;
+    const name = $('loginEmail').value.trim(), pw = $('loginPassword').value;
     try {
       // Simpan atau tidak diputuskan setelah peran diketahui (lihat rememberLogin): akun pemilik tidak disimpan
-      pendingLogin = { email: email.toLowerCase(), pw, remember: $('loginRemember').checked };
-      await DB.signIn(email, pw);
+      pendingLogin = { pw, remember: $('loginRemember').checked };
+      await DB.signIn(name, pw, [...savedEmails(), ...ownerEmails()]);
     }
     catch (err) { pendingLogin = null; $('loginError').textContent = err.message; }
     finally { $('loginBtn').disabled = false; }
@@ -2032,8 +2033,8 @@
           <td data-label="Seharusnya" class="num"><input inputmode="numeric" data-f="expected" value="${num(c.expected)}" placeholder="—" aria-label="Seharusnya"></td>
           <td data-label="Dihitung" class="num"><input inputmode="numeric" data-f="counted" value="${num(c.counted)}" placeholder="—" aria-label="Dihitung"></td>
           <td data-label="Selisih"><input inputmode="text" data-f="diff" value="${c.counted != null && c.expected != null ? (c.counted - c.expected < 0 ? '-' : '') + rp(Math.abs(c.counted - c.expected)) : ''}" placeholder="—" aria-label="Selisih (minus = kurang)"></td>
-          <td data-label="Ditutup oleh"><input data-f="closed_by" list="cashStaffList" value="${esc(c.closed_by || '')}" placeholder="email staf" autocomplete="off" aria-label="Ditutup oleh">
-            <datalist id="cashStaffList">${staff.map(x => `<option value="${esc(x.email)}">${esc(x.name || '')}</option>`).join('')}</datalist></td>
+          <td data-label="Ditutup oleh"><input data-f="closed_by" list="cashStaffList" value="${esc(DB.userName(c.closed_by))}" placeholder="username staf" autocomplete="off" aria-label="Ditutup oleh">
+            <datalist id="cashStaffList">${staff.map(x => `<option value="${esc(DB.userName(x.email))}">${esc(x.name || '')}</option>`).join('')}</datalist></td>
           <td data-label="Catatan"><input data-f="note" value="${esc(c.note || '')}" autocomplete="off" aria-label="Catatan"></td>
           <td data-label=""><div class="add-stock">
             <button class="primary small" data-cashsave="${esc(c.day)}">Simpan</button>
@@ -2043,8 +2044,12 @@
         const c = cashRows.get(d.cashsave), box = t.closest('tr');
         const val = f => box.querySelector(`[data-f="${f}"]`).value.trim();
         const opt = f => val(f) === '' ? null : toInt(val(f));
+        // Yang tersimpan tetap akun lengkap; di layar hanya username-nya
+        const closer = val('closed_by'), same = u => DB.userName(u).toLowerCase() === closer.toLowerCase();
+        const closedBy = !closer ? null : c.closed_by && same(c.closed_by) ? c.closed_by
+          : (await DB.listStaff().catch(() => [])).find(x => same(x.email))?.email || closer;
         const f = { opening: toInt(val('opening')), expected: opt('expected'), counted: opt('counted'),
-                    closed_by: val('closed_by') || null, note: val('note') };
+                    closed_by: closedBy, note: val('note') };
         const day = val('day');
         if (!day) return toast('Isi tanggal', true);
         if (day !== c.day) f.day = day;
@@ -2210,7 +2215,7 @@
       const d = new Date(o.created_at);
       return o.order_items.map(i => [notaNo(o), ymdLocal(d), `${pad(d.getHours())}:${pad(d.getMinutes())}`, o.status,
         o.customer_name, o.customer_wa, FUL_LABEL[o.fulfillment], PAY_LABEL[o.pay_method] || o.pay_method,
-        i.category, i.name, i.qty, i.price, i.subtotal, o.total, paidOf(o), dueOf(o), o.ongkir, packText(o.packing), o.note || '', o.cashier || '']);
+        i.category, i.name, i.qty, i.price, i.subtotal, o.total, paidOf(o), dueOf(o), o.ongkir, packText(o.packing), o.note || '', DB.userName(o.cashier)]);
     });
     if (!rows.length) return toast('Tidak ada transaksi di periode ini', true);
     const csv = '﻿' + [head, ...rows].map(r => r.map(cell).join(';')).join('\r\n');
@@ -2442,9 +2447,9 @@
     try { list = staffList = await DB.listStaff(); } catch (e) { $('staffTable').innerHTML = `<tbody><tr><td class="error">${esc(e.message)}</td></tr></tbody>`; return; }
     const logins = await DB.staffLogins().catch(() => null);   // null = belum bisa dicek
     const hasLogin = st => !logins || logins.has(st.email.toLowerCase());
-    $('staffTable').innerHTML = `<thead><tr><th>Email</th><th>Nama</th><th>Peran</th><th></th></tr></thead><tbody>
+    $('staffTable').innerHTML = `<thead><tr><th>Username</th><th>Nama</th><th>Peran</th><th></th></tr></thead><tbody>
       ${list.map(st => `<tr data-email="${esc(st.email)}">
-        <td>${esc(st.email)}${logins ? `<div class="perm-sum ${hasLogin(st) ? 'muted' : 'warn-text'}">${hasLogin(st) ? 'Akun login aktif' : 'Belum punya akun login'}</div>` : ''}</td>
+        <td>${esc(DB.userName(st.email))}${logins ? `<div class="perm-sum ${hasLogin(st) ? 'muted' : 'warn-text'}">${hasLogin(st) ? 'Akun login aktif' : 'Belum punya akun login'}</div>` : ''}</td>
         <td><input data-f="name" value="${esc(st.name || '')}" aria-label="Nama"></td>
         <td>${roleSelect(st.role)}
           <div class="muted perm-sum">${st.role === 'pemilik' ? 'Semua wewenang'
@@ -2455,10 +2460,10 @@
           <button class="ghost small danger" data-staffdel>Hapus</button></div></td>
       </tr>`).join('')}
       <tr class="new-row">
-        <td><input data-f="email" type="email" placeholder="email@gmail.com" aria-label="Email staf baru"></td>
+        <td><input data-f="user" placeholder="Username, misalnya rina" aria-label="Username staf baru" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></td>
         <td><input data-f="name" placeholder="Nama" aria-label="Nama staf baru"></td>
         <td>${roleSelect('kasir')}</td>
-        <td><div class="add-stock"><input data-f="newpw" type="password" autocomplete="new-password" placeholder="Password login (min. 6)" aria-label="Password login staf baru" class="pw-new">
+        <td><div class="add-stock"><input data-f="newpw" type="password" autocomplete="new-password" placeholder="Password login (min. 10)" aria-label="Password login staf baru" class="pw-new">
           <button class="primary small" data-staffadd>Tambah staf</button></div></td>
       </tr></tbody>`;
   }
@@ -2483,7 +2488,7 @@
       if ('staffpw' in b.dataset) {
         $('staffTable').querySelector('.pw-row')?.remove();
         row.insertAdjacentHTML('afterend', `<tr class="pw-row" data-email="${esc(row.dataset.email)}"><td colspan="4">
-          <div class="pw-form"><b>Password baru untuk ${esc(row.dataset.email)}</b>
+          <div class="pw-form"><b>Password baru untuk ${esc(DB.userName(row.dataset.email))}</b>
             <input type="password" data-f="pw1" autocomplete="new-password" placeholder="Password baru (min. 10 karakter)" aria-label="Password baru">
             <input type="password" data-f="pw2" autocomplete="new-password" placeholder="Ulangi password baru" aria-label="Ulangi password baru">
             <div class="actions"><button class="primary small" data-pwsave>Simpan password</button><button class="ghost small" data-pwcancel>Batal</button></div>
@@ -2496,7 +2501,7 @@
         $('staffTable').querySelector('.perm-row')?.remove();
         const st = staffList.find(x => x.email === row.dataset.email);
         row.insertAdjacentHTML('afterend', `<tr class="perm-row" data-email="${esc(st.email)}"><td colspan="4">
-          <div class="perm-edit"><b>Wewenang ${esc(st.name || st.email)}</b>
+          <div class="perm-edit"><b>Wewenang ${esc(st.name || DB.userName(st.email))}</b>
             <p class="muted hint">Centang tab yang boleh dibuka, lalu pilih apa saja yang boleh dilakukan di tab itu. Yang tidak dicentang disembunyikan dari akun ini.</p>
             <div class="perm-presets"><span class="muted">Contoh pengaturan:</span>
               ${Object.entries(PERM_PRESETS).map(([k, pr]) => `<button class="ghost small" data-preset="${k}" title="${esc(pr.desc)}">${pr.label}</button>`).join('')}</div>
@@ -2531,7 +2536,7 @@
                     cash_out_max: toInt(row.querySelector('[data-opt="cashmax"]').value) };
         b.disabled = true;
         try { await DB.setStaffPerms(row.dataset.email, p, o); } finally { b.disabled = false; }
-        toast(`Wewenang ${row.dataset.email} disimpan. Berlaku setelah akun itu memuat ulang halaman.`);
+        toast(`Wewenang ${DB.userName(row.dataset.email)} disimpan. Berlaku setelah akun itu memuat ulang halaman.`);
         return renderStaff();
       }
       if ('pwsave' in b.dataset) {
@@ -2543,22 +2548,24 @@
         finally { b.disabled = false; }
         row.remove();
         renderStaff();
-        return toast(DB.demo ? 'Mode contoh: password tidak benar-benar diubah' : `Password ${row.dataset.email} disimpan. Akun ini bisa langsung dipakai masuk ke kasir.`);
+        return toast(DB.demo ? 'Mode contoh: password tidak benar-benar diubah' : `Password ${DB.userName(row.dataset.email)} disimpan. Akun ini bisa langsung dipakai masuk ke kasir.`);
       }
       if ('staffadd' in b.dataset) {
-        if (!f('email')) return toast('Isi email staf', true);
+        if (!f('user')) return toast('Isi username staf', true);
+        const email = DB.newUser(f('user')), user = DB.userName(email);
+        if (staffList.some(x => DB.userName(x.email).toLowerCase() === user)) return toast(`Username ${user} sudah dipakai`, true);
         const pw = row.querySelector('[data-f="newpw"]').value;
         if (pw && pw.length < 10) return toast('Password minimal 10 karakter', true);
-        await DB.saveStaff(f('email'), f('name'), f('role'));
+        await DB.saveStaff(email, f('name'), f('role'));
         if (pw) {
-          try { await DB.setStaffPassword(f('email').toLowerCase(), pw); }
+          try { await DB.setStaffPassword(email, pw); }
           catch (err) { toast(`Staf ditambahkan, tapi akun login gagal dibuat: ${err.message}`, true); return renderStaff(); }
-          toast(`Staf ${f('email')} ditambahkan, akun login dibuat. Beri tahu password-nya ke pegawai.`);
-        } else toast(`Staf ${f('email')} ditambahkan. Buat akun login-nya dengan tombol "Buat akun login".`);
+          toast(`Staf ${user} ditambahkan, akun login dibuat. Beri tahu username dan password-nya ke pegawai.`);
+        } else toast(`Staf ${user} ditambahkan. Buat akun login-nya dengan tombol "Buat akun login".`);
       } else if ('staffsave' in b.dataset) {
         await DB.saveStaff(row.dataset.email, f('name'), f('role')); toast('Staf disimpan');
       } else if ('staffdel' in b.dataset) {
-        if (!confirm(`Hapus ${row.dataset.email} dari daftar staf? Akun ini tidak bisa memakai kasir lagi.`)) return;
+        if (!confirm(`Hapus ${DB.userName(row.dataset.email)} dari daftar staf? Akun ini tidak bisa memakai kasir lagi.`)) return;
         await DB.deleteStaff(row.dataset.email); toast('Staf dihapus');
       }
       renderStaff();

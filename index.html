@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="style.css?v=98">
+<link rel="stylesheet" href="style.css?v=99">
 </head>
 <body>
 
@@ -69,10 +69,10 @@
       <h1 class="login-welcome">Selamat Datang !</h1>
       <p class="login-sub">Masuk untuk mulai berjualan hari ini.</p>
       <div class="login-accounts" id="loginAccounts" hidden></div>
-      <label for="loginEmail">Email</label>
+      <label for="loginEmail">Username</label>
       <div class="login-field">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M4 7l8 6 8-6"/></svg>
-        <input id="loginEmail" name="email" type="email" autocomplete="username" placeholder="nama@email.com" required>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.2-3.6 4.3-5.5 8-5.5s6.8 1.9 8 5.5"/></svg>
+        <input id="loginEmail" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="Nama akun Anda" required>
       </div>
       <label for="loginPassword">Password</label>
       <div class="login-field">
@@ -266,7 +266,7 @@
 
     <section class="panel owner-only">
       <h3>Staf</h3>
-      <p class="muted hint">Tambah staf: isi email, nama, peran, dan <b>password</b>, maka akun login-nya langsung dibuat dan bisa dipakai
+      <p class="muted hint">Tambah staf: isi username, nama, peran, dan <b>password</b>, maka akun login-nya langsung dibuat dan bisa dipakai
         masuk ke kasir. Tombol <b>Password</b> mengganti password (termasuk akun Anda sendiri); beri tahu password barunya ke pegawai.
         Menghapus staf di sini mencabut aksesnya ke kasir.</p>
       <div class="table-wrap"><table class="table" id="staffTable"></table></div>
@@ -451,10 +451,10 @@
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="vendor/supabase.js?v=2.45.4"></script>
-<script src="config.js?v=98"></script>
-<script src="db.js?v=98"></script>
-<script src="printer.js?v=98"></script>
-<script src="app.js?v=98"></script>
+<script src="config.js?v=99"></script>
+<script src="db.js?v=99"></script>
+<script src="printer.js?v=99"></script>
+<script src="app.js?v=99"></script>
 <script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
 </body>
 </html>

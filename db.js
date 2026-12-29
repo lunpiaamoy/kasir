@@ -27,6 +27,22 @@
     const on = k => typeof perms?.[k] === 'boolean' ? perms[k] : PERM_DEFAULTS[k];
     return Object.fromEntries(Object.keys(PERM_DEFAULTS).map(k => [k, role === 'pemilik' || (on(k) && on(PERM_PARENT[k] || k))]));
   };
+  // Staf masuk dengan username. Sistem akun tetap memerlukan bentuk email, jadi username baru disimpan
+  // sebagai username@amoy.local (alamat ini tidak nyata). Akun lama yang memakai Gmail tetap bisa masuk
+  // dengan bagian sebelum @. `known` = akun lengkap yang pernah berhasil masuk di perangkat ini.
+  const USER_DOMAIN = '@amoy.local';
+  const userName = email => String(email || '').split('@')[0];
+  const newUser = name => {
+    const u = String(name || '').trim().toLowerCase();
+    if (!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(u)) throw new Error('Username 3 sampai 30 karakter: huruf kecil, angka, titik, strip, tanpa spasi atau @');
+    return u + USER_DOMAIN;
+  };
+  const loginEmails = (name, known = []) => {
+    const u = String(name || '').trim().toLowerCase();
+    if (u.includes('@')) return [u];
+    const all = [u + USER_DOMAIN, u + '@gmail.com'];
+    return [...new Set([...known.filter(e => userName(e) === u), ...all])];
+  };
   function fail(error) {
     if (!error) return;
     // Sertakan apa yang belum ada (nama fungsi/tabel/kolom) supaya tahu file SQL mana yang perlu dijalankan
@@ -93,12 +109,17 @@
       // Callback dijalankan lewat setTimeout: memanggil Supabase langsung di dalam
       // onAuthStateChange bisa membuat supabase-js macet (deadlock) saat login/refresh.
       onAuth(cb) { sb.auth.onAuthStateChange((_e, s) => { setTimeout(() => cb(s), 0); }); },
-      async signIn(email, password) {
-        const { error } = await sb.auth.signInWithPassword({ email, password });
-        if (!error) return;
-        if (error.message === 'Invalid login credentials') throw new Error('Email atau password salah.');
+      userName, newUser, loginEmails,
+      async signIn(name, password, known) {
+        let error;
+        for (const email of loginEmails(name, known)) {
+          ({ error } = await sb.auth.signInWithPassword({ email, password }));
+          if (!error) return;
+          if (error.message !== 'Invalid login credentials') break;
+        }
+        if (error.message === 'Invalid login credentials') throw new Error('Username atau password salah.');
         if (error.status === 429) throw new Error('Terlalu banyak percobaan masuk. Tunggu 1 menit, lalu coba lagi.');
-        if (error.message === 'Email not confirmed') throw new Error('Email belum dikonfirmasi. Centang "Auto Confirm User" atau konfirmasi user di Supabase.');
+        if (error.message === 'Email not confirmed') throw new Error('Akun ini belum aktif. Minta pemilik menyimpan ulang password-nya di Pengaturan → Staf.');
         throw new Error('Gagal masuk: ' + error.message);
       },
       async signOut() { await sb.auth.signOut(); },
@@ -483,6 +504,7 @@
       demo: true,
       async session() { return signedIn ? { user: { email: 'contoh@lunpia.local' } } : null; },
       onAuth(cb) { authCb = cb; },
+      userName, newUser, loginEmails,
       async signIn() { signedIn = true; authCb({ user: { email: 'contoh@lunpia.local' } }); },
       async heartbeat(device, info) { demoDevice = { device_id: device, email: 'contoh@lunpia.local', role: 'pemilik', ...info,
         since: demoDevice?.since || new Date().toISOString(), last_seen: new Date().toISOString() }; },
@@ -496,7 +518,7 @@
       // Wewenang saat mencoba sebagai kasir diambil dari akun contoh di daftar staf
       async myPerms(role) { return permsFor(role, (load().staff || []).find(x => x.email === 'contoh@lunpia.local')?.perms); },
       async setStaffPerms(email, perms, opts = {}) {
-        const st = (load().staff || []).find(x => x.email === email); if (!st) throw new Error('Email ini tidak ada di daftar staf');
+        const st = (load().staff || []).find(x => x.email === email); if (!st) throw new Error('Username ini tidak ada di daftar staf');
         st.perms = permsFor('kasir', perms);
         if (opts.cash_out_max != null) st.cash_out_max = opts.cash_out_max;
         if (opts.cancel_reason_required != null) st.cancel_reason_required = opts.cancel_reason_required;
